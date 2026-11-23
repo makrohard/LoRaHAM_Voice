@@ -169,6 +169,15 @@ typedef struct {
     int     ldro;    /* 0=AUS 1=AN 2=AUTO */
 } LoRaP_t;
 
+/* Build switch: -DLORAHAM_VOICE_868 turns the 868 MHz band on (README "868 MHz band"). Off, the default, the app
+ * runs on 433 MHz only: the band is fixed to 433 (band_fixed()), active_band is 0 after every load, the 868_ keys are
+ * neither loaded nor saved and the 868 rows and tab are not shown. The 868 code stays and compiles in both builds. */
+#ifdef LORAHAM_VOICE_868
+#define VOICE_868 1
+#else
+#define VOICE_868 0
+#endif
+
 typedef struct {
     char    callsign[13];
     int     active_band;       /* 0=433  1=868 */
@@ -384,7 +393,7 @@ static void config_save(void) {
     fprintf(f, "audio_playback=%s\n",CFG.audio_playback);
     fprintf(f, "duplex=%d\n",        CFG.duplex);
     lp_save(f, "433", &CFG.lora433);
-    lp_save(f, "868", &CFG.lora868);
+    if (VOICE_868) lp_save(f, "868", &CFG.lora868);
     fclose(f);
 }
 
@@ -416,11 +425,11 @@ static void config_load(void) {
         if (!strcmp(key,"audio_playback")){ strncpy(CFG.audio_playback,val,63); }
         if (!strcmp(key,"duplex"))       { CFG.duplex=atoi(val); }
         lp_load("433",key,val,&CFG.lora433);
-        lp_load("868",key,val,&CFG.lora868);
+        if (VOICE_868) lp_load("868",key,val,&CFG.lora868);
     }
     fclose(f);
     if (CFG.codec_mode_idx<0||CFG.codec_mode_idx>=N_C2_MODES) CFG.codec_mode_idx=0;
-    if (CFG.active_band<0||CFG.active_band>1) CFG.active_band=0;
+    if (CFG.active_band<0||CFG.active_band>1||!VOICE_868) CFG.active_band=0;
 }
 
 /* ================================================================
@@ -468,11 +477,11 @@ static const char *loraham_sockpath(const char *runp, const char *tmpp) {
 /* --data-socket / --conf-socket: a path given on the command line is used as is
  * for every open of that socket; without it each open takes the band's default
  * above, exactly as before. With either option the instance's band is fixed by
- * its sockets, so the runtime band toggle is off (band_fixed()). */
+ * its sockets, so the runtime band toggle is off (band_fixed()); without the 868 build switch it is always off. */
 static const char *g_data_socket_opt = NULL;
 static const char *g_conf_socket_opt = NULL;
 
-static int band_fixed(void) { return g_data_socket_opt || g_conf_socket_opt; }
+static int band_fixed(void) { return !VOICE_868 || g_data_socket_opt || g_conf_socket_opt; }
 static const char *data_sock_path(void) {
     if (g_data_socket_opt) return g_data_socket_opt;
     return CFG.active_band
@@ -955,7 +964,7 @@ static const char *CFG_LABELS[] = {
     "Frequenz MHz","SF","BW kHz","CR","CRC",
     "Preamble","Sync Word","Power dBm","LDRO",
 };
-#define N_CFG_FIELDS 24
+#define N_CFG_FIELDS (VOICE_868 ? 24 : 15)   /* without 868: the 433 rows are the last */
 
 /* Aktuellen Feldwert als String */
 static void cfg_get_val(int f, char *buf, int sz) {
@@ -1006,7 +1015,7 @@ static int cfg_is_sel(int f){
 /* Auswahlfeld weiterschalten */
 static void cfg_cycle(int f){
     switch(f){
-    case  1: if (!band_fixed()) CFG.active_band=!CFG.active_band; break;  /* fest per Socket-Option */
+    case  1: if (!band_fixed()) CFG.active_band=!CFG.active_band; break;  /* fest per Socket-Option oder ohne 868 */
     case  2: CFG.codec_mode_idx=(CFG.codec_mode_idx+1)%N_C2_MODES; break;
     case  3: CFG.duplex=!CFG.duplex; break;
     case  8: { int i=(bw_to_idx(CFG.lora433.bw)+1)%N_BW;
@@ -1077,15 +1086,17 @@ static void cli_cfg_draw(WINDOW *w, int cur){
         if(f==cur) wattroff(w,A_REVERSE);
     }
     /* --- LoRa 868 MHz --- */
-    y++;
-    wattron(w,A_BOLD);
-    mvwprintw(w,y++,1,"--- LoRa 868 MHz ---");
-    wattroff(w,A_BOLD);
-    for(int f=15;f<N_CFG_FIELDS;f++,y++){
-        char val[28]; cfg_get_val(f,val,sizeof(val));
-        if(f==cur) wattron(w,A_REVERSE);
-        mvwprintw(w,y,2,"%-16s: %-26s",CFG_LABELS[f],val);
-        if(f==cur) wattroff(w,A_REVERSE);
+    if (VOICE_868) {
+        y++;
+        wattron(w,A_BOLD);
+        mvwprintw(w,y++,1,"--- LoRa 868 MHz ---");
+        wattroff(w,A_BOLD);
+        for(int f=15;f<N_CFG_FIELDS;f++,y++){
+            char val[28]; cfg_get_val(f,val,sizeof(val));
+            if(f==cur) wattron(w,A_REVERSE);
+            mvwprintw(w,y,2,"%-16s: %-26s",CFG_LABELS[f],val);
+            if(f==cur) wattroff(w,A_REVERSE);
+        }
     }
     /* Fußzeile */
     if(rows>2){
@@ -1385,13 +1396,13 @@ static void lp_from_dlg(LoRaP_t *lp,
     lp->ldro=gtk_combo_box_get_active(GTK_COMBO_BOX(ldf));
 }
 
-/* Band-Auswahl des Konfig-Dialogs; mit Socket-Option fest (nicht wählbar). */
+/* Band-Auswahl des Konfig-Dialogs; mit Socket-Option oder ohne 868 fest (nicht wählbar). */
 static GtkWidget *band_combo_new(void) {
     GtkWidget *c_band=gtk_combo_box_text_new();
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c_band),"433 MHz");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c_band),"868 MHz");
+    if (VOICE_868) gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(c_band),"868 MHz");
     gtk_combo_box_set_active(GTK_COMBO_BOX(c_band),CFG.active_band);
-    gtk_widget_set_sensitive(c_band,!band_fixed());   /* fest per Socket-Option */
+    gtk_widget_set_sensitive(c_band,!band_fixed());   /* fest per Socket-Option oder ohne 868 */
     return c_band;
 }
 
@@ -1454,7 +1465,8 @@ static void gui_config_dialog(void) {
     GtkWidget *ef8,*sf8,*bwf8,*crf8,*crcf8,*pref8,*syf8,*pwf8,*ldf8;
     GtkWidget *pg868=make_lp_page(&CFG.lora868,
         &ef8,&sf8,&bwf8,&crf8,&crcf8,&pref8,&syf8,&pwf8,&ldf8);
-    gtk_notebook_append_page(GTK_NOTEBOOK(nb),pg868,gtk_label_new("868 MHz"));
+    if (VOICE_868) gtk_notebook_append_page(GTK_NOTEBOOK(nb),pg868,gtk_label_new("868 MHz"));
+    else { g_object_ref_sink(pg868); g_object_unref(pg868); }   /* without 868: no tab */
 
     gtk_widget_show_all(dlg);
 
@@ -1473,7 +1485,7 @@ static void gui_config_dialog(void) {
         /* LoRa 433 */
         lp_from_dlg(&CFG.lora433,ef4,sf4,bwf4,crf4,crcf4,pref4,syf4,pwf4,ldf4);
         /* LoRa 868 */
-        lp_from_dlg(&CFG.lora868,ef8,sf8,bwf8,crf8,crcf8,pref8,syf8,pwf8,ldf8);
+        if (VOICE_868) lp_from_dlg(&CFG.lora868,ef8,sf8,bwf8,crf8,crcf8,pref8,syf8,pwf8,ldf8);
 
         c2_init(CFG.codec_mode_idx);
         apply_lora_params();

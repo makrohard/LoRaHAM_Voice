@@ -66,8 +66,14 @@ options such as `--display=:0`: the GUI finds its display through `DISPLAY` or `
 
 If the daemon is not reachable at start, the app says so and does not connect later: start the daemon, then the app.
 
-Tests: `./run_tests.sh` (needs the build packages above; no display, terminal or audio device), and the GUI's band
-combo test `xvfb-run -a ./run_tests.sh gui` (needs a display: Xvfb).
+### 868 MHz band
+The app runs on 433 MHz only unless it is built with `-DLORAHAM_VOICE_868` (add it to the `gcc` line). Without it the
+band is fixed to 433 (`active_band` is 0 after loading, even if the file says 1), the `868_*` keys are neither read nor
+written, and the settings show no 868 rows or tab. With it, both bands work as before.
+
+Tests: `./run_tests.sh` (needs the build packages above; no display, terminal or audio device: the socket-option test
+with `-DLORAHAM_VOICE_868`, `tests/test_868_off.c` without it, and both binaries built both ways), and the GUI's band
+combo test `xvfb-run -a ./run_tests.sh gui` (needs a display: Xvfb; it runs in both builds).
  
 Example:
 
@@ -167,6 +173,10 @@ Einstellungen ist aus. Ein leerer oder fehlender Pfad, ein Pfad ab 108 Bytes und
 Exit 1, auch GTK-eigene Optionen wie `--display=:0` (das Display kommt wie bisher aus `DISPLAY` oder
 `WAYLAND_DISPLAY`). Ist der Daemon beim Start nicht erreichbar, meldet die App das und verbindet sich nicht später neu: erst den
 Daemon, dann die App starten.
+
+Das 868-MHz-Band ist nur mit `-DLORAHAM_VOICE_868` in der `gcc`-Zeile eingebaut. Ohne den Schalter läuft die App nur
+auf 433 MHz: `active_band` ist nach dem Laden 0, die `868_*`-Schlüssel werden weder gelesen noch geschrieben, und die
+Einstellungen zeigen keine 868-Zeilen und keinen 868-Reiter. Mit dem Schalter arbeiten beide Bänder wie bisher.
 
 Beispiel:
 
