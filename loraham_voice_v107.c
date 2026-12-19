@@ -83,7 +83,6 @@
 #include <ctype.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <sys/stat.h>
 
 /* ================================================================
  * Protokoll
@@ -467,16 +466,9 @@ static int connect_unix(const char *path) {
     if (connect(fd,(struct sockaddr*)&a,sizeof(a))<0) { close(fd); return -1; }
     return fd;
 }
-/* Daemon-Socket-Pfadwahl: systemd-Deployments servieren die Sockets unter /run/loraham, direkte/
- * Benutzer-Starts unter /tmp (LORAHAM_SOCKET_DIR). Nimm den Pfad, unter dem der Daemon-Socket
- * tatsaechlich existiert, sonst den /tmp-Fallback. */
-static const char *loraham_sockpath(const char *runp, const char *tmpp) {
-    struct stat st;
-    return (stat(runp, &st) == 0 && S_ISSOCK(st.st_mode)) ? runp : tmpp;
-}
 /* --data-socket / --conf-socket: a path given on the command line is used as is
- * for every open of that socket; without it each open takes the band's default
- * above, exactly as before. With either option the instance's band is fixed by
+ * for every open of that socket; without it each open takes the band's socket in
+ * /run/loraham. With either option the instance's band is fixed by
  * its sockets, so the runtime band toggle is off (band_fixed()); without the 868 build switch it is always off. */
 static const char *g_data_socket_opt = NULL;
 static const char *g_conf_socket_opt = NULL;
@@ -485,14 +477,14 @@ static int band_fixed(void) { return !VOICE_868 || g_data_socket_opt || g_conf_s
 static const char *data_sock_path(void) {
     if (g_data_socket_opt) return g_data_socket_opt;
     return CFG.active_band
-        ? loraham_sockpath("/run/loraham/lora868.sock", "/tmp/lora868.sock")
-        : loraham_sockpath("/run/loraham/lora433.sock", "/tmp/lora433.sock");
+        ? "/run/loraham/lora868.sock"
+        : "/run/loraham/lora433.sock";
 }
 static const char *conf_sock_path(void) {
     if (g_conf_socket_opt) return g_conf_socket_opt;
     return CFG.active_band
-        ? loraham_sockpath("/run/loraham/loraconf868.sock", "/tmp/loraconf868.sock")
-        : loraham_sockpath("/run/loraham/loraconf433.sock", "/tmp/loraconf433.sock");
+        ? "/run/loraham/loraconf868.sock"
+        : "/run/loraham/loraconf433.sock";
 }
 static int sockets_connect(void) {
     const char *dsock = data_sock_path();
@@ -1697,9 +1689,9 @@ static void voice_usage(FILE *f) {
     fprintf(f, "usage: loraham_voice [--cli|--gui] [--data-socket PATH] [--conf-socket PATH]\n"
                "  --cli / --gui       force the ncurses CLI or the GTK GUI (default: GUI with a display)\n"
                "  --data-socket PATH  the daemon's raw data socket"
-               " (default: by active_band, /run/loraham/lora433.sock, else /tmp/lora433.sock; 868 alike)\n"
+               " (default: by active_band, /run/loraham/lora433.sock; 868 alike)\n"
                "  --conf-socket PATH  its CONF socket"
-               " (default: by active_band, /run/loraham/loraconf433.sock, else /tmp/loraconf433.sock)\n"
+               " (default: by active_band, /run/loraham/loraconf433.sock)\n"
                "  with either socket option the band is fixed: the band toggle is off\n"
                "  -h, --help          this help\n");
 }

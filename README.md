@@ -57,12 +57,13 @@ Voice options:
      ./loraham_voice --help
 
 ## Usage
-`--data-socket PATH` and `--conf-socket PATH` give the daemon's data and CONF socket. A given path is used as is; without
-it, the socket of `active_band` is used, as before (`/run/loraham/lora433.sock` if it exists, else `/tmp/lora433.sock`;
-`loraconf433.sock` and the 868 names alike). With either option the band is fixed by its sockets: the band toggle in the
-settings is off, and `active_band` only selects the LoRa parameter set, so give the band of those sockets. An empty or
-missing path, a path of 108 bytes or more and an unknown argument are refused with exit 1. That includes GTK's own
-options such as `--display=:0`: the GUI finds its display through `DISPLAY` or `WAYLAND_DISPLAY`, as before.
+`--data-socket PATH` and `--conf-socket PATH` give the daemon's data and CONF socket. A given path is used as is;
+without it, the socket of `active_band` in `/run/loraham` is used (`lora433.sock`, `loraconf433.sock` and the 868
+names), no longer one in `/tmp`: for a daemon started by hand in another folder (its `LORAHAM_SOCKET_DIR`), name both.
+With either option the band is fixed by its sockets: the band toggle in the settings is off, and `active_band` only
+selects the LoRa parameter set, so give the band of those sockets. An empty or missing path, a path of 108 bytes or
+more and an unknown argument are refused with exit 1. That includes GTK's own options such as `--display=:0`: the GUI
+finds its display through `DISPLAY` or `WAYLAND_DISPLAY`, as before.
 
 If the daemon is not reachable at start, the app says so and does not connect later: start the daemon, then the app.
 
@@ -82,10 +83,10 @@ Example:
 # Background information
 loraham_voice uses 4 IPC (inter process communication) UNIX-Sockets for two LoRa-Bands:
 
-    - DATA868_SOCKET "/tmp/lora868.sock"
-    - DATA433_SOCKET "/tmp/lora433.sock"
-    - CONF868_SOCKET "/tmp/loraconf868.sock"
-    - CONF433_SOCKET "/tmp/loraconf433.sock"
+    - DATA868_SOCKET "/run/loraham/lora868.sock"
+    - DATA433_SOCKET "/run/loraham/lora433.sock"
+    - CONF868_SOCKET "/run/loraham/loraconf868.sock"
+    - CONF433_SOCKET "/run/loraham/loraconf433.sock"
     
 After start, you will see an overview of usable audio devices. 
 Use "pulse" for pulse-audio
@@ -168,7 +169,8 @@ Voice Optionen:
      ./loraham_voice --help
 
 `--data-socket` und `--conf-socket` geben den Daten- und den CONF-Socket des Daemons vor; ohne sie gilt der Socket von
-`active_band` wie bisher. Mit einer der beiden Optionen ist das Band durch die Sockets fest: der Band-Wechsel in den
+`active_band` in `/run/loraham`, nicht mehr in `/tmp`: Für einen von Hand gestarteten Daemon in einem anderen Ordner
+(sein `LORAHAM_SOCKET_DIR`) beide angeben. Mit einer der beiden Optionen ist das Band durch die Sockets fest: der Band-Wechsel in den
 Einstellungen ist aus. Ein leerer oder fehlender Pfad, ein Pfad ab 108 Bytes und ein unbekanntes Argument enden mit
 Exit 1, auch GTK-eigene Optionen wie `--display=:0` (das Display kommt wie bisher aus `DISPLAY` oder
 `WAYLAND_DISPLAY`). Ist der Daemon beim Start nicht erreichbar, meldet die App das und verbindet sich nicht später neu: erst den
@@ -185,10 +187,10 @@ Beispiel:
 # Hintergrundinformationen
 loraham_voice verwendet 4 IPC (Inter-Process Communication) UNIX-Sockets für zwei LoRa-Bänder:
 
-    - DATA868_SOCKET "/tmp/lora868.sock"
-    - DATA433_SOCKET "/tmp/lora433.sock"
-    - CONF868_SOCKET "/tmp/loraconf868.sock"
-    - CONF433_SOCKET "/tmp/loraconf433.sock"
+    - DATA868_SOCKET "/run/loraham/lora868.sock"
+    - DATA433_SOCKET "/run/loraham/lora433.sock"
+    - CONF868_SOCKET "/run/loraham/loraconf868.sock"
+    - CONF433_SOCKET "/run/loraham/loraconf433.sock"
 
     
 Nach dem Start sehen Sie die Auswahl der Audiogeräte.

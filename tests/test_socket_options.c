@@ -2,8 +2,8 @@
  * Voice's --data-socket / --conf-socket (README "Usage"). The voice source is
  * compiled in with LORAHAM_VOICE_NO_MAIN and -DNO_GTK, so every check runs
  * without a display, a terminal or an audio device:
- *   - no options: each open takes the band's default as before (loraham_sockpath()),
- *     for active_band 0 and 1;
+ *   - no options: each open takes the band's socket in /run/loraham, for
+ *     active_band 0 and 1;
  *   - each option alone and both, verbatim; --cli/--gui; -h; an empty path, a
  *     108-byte path, a missing path and an unknown argument are refused;
  *   - the band toggle (cfg_cycle field 1) switches without the options and is
@@ -84,26 +84,18 @@ int main(void)
     if (!mkdtemp(tmpl))
         return 1;
 
-    /* Defaults: the band's choice, as before. */
+    /* Defaults: the band's sockets in /run/loraham. */
     g_data_socket_opt = g_conf_socket_opt = NULL;
-    snprintf(path, sizeof(path), "%s/run-lora433.sock", tmpl);
-    expect("no socket under the /run-style dir: the /tmp fallback",
-           strcmp(loraham_sockpath(path, "/tmp/lora433.sock"), "/tmp/lora433.sock") == 0);
-    int l0 = listen_at(path);
-    expect("a socket under the /run-style dir: that path",
-           l0 >= 0 && strcmp(loraham_sockpath(path, "/tmp/lora433.sock"), path) == 0);
-    close(l0);
-    unlink(path);
     CFG.active_band = 0;
     expect("no options, band 433: the data default",
-           strcmp(data_sock_path(), loraham_sockpath("/run/loraham/lora433.sock", "/tmp/lora433.sock")) == 0);
+           strcmp(data_sock_path(), "/run/loraham/lora433.sock") == 0);
     expect("no options, band 433: the CONF default",
-           strcmp(conf_sock_path(), loraham_sockpath("/run/loraham/loraconf433.sock", "/tmp/loraconf433.sock")) == 0);
+           strcmp(conf_sock_path(), "/run/loraham/loraconf433.sock") == 0);
     CFG.active_band = 1;
     expect("no options, band 868: the data default",
-           strcmp(data_sock_path(), loraham_sockpath("/run/loraham/lora868.sock", "/tmp/lora868.sock")) == 0);
+           strcmp(data_sock_path(), "/run/loraham/lora868.sock") == 0);
     expect("no options, band 868: the CONF default",
-           strcmp(conf_sock_path(), loraham_sockpath("/run/loraham/loraconf868.sock", "/tmp/loraconf868.sock")) == 0);
+           strcmp(conf_sock_path(), "/run/loraham/loraconf868.sock") == 0);
 
     /* Options. */
     char *a0[] = { "voice", NULL };
@@ -112,10 +104,10 @@ int main(void)
     expect("--data-socket alone parses", parse(3, a1) == 0);
     expect("--data-socket verbatim", strcmp(data_sock_path(), "/x/lora-t1.sock") == 0);
     expect("--data-socket alone leaves the CONF default",
-           strcmp(conf_sock_path(), loraham_sockpath("/run/loraham/loraconf868.sock", "/tmp/loraconf868.sock")) == 0);
+           strcmp(conf_sock_path(), "/run/loraham/loraconf868.sock") == 0);
     char *a2[] = { "voice", "--conf-socket", "/x/loraconf-t1.sock", NULL };
     expect("--conf-socket alone", parse(3, a2) == 0 && strcmp(conf_sock_path(), "/x/loraconf-t1.sock") == 0 &&
-                                  strcmp(data_sock_path(), loraham_sockpath("/run/loraham/lora868.sock", "/tmp/lora868.sock")) == 0);
+                                  strcmp(data_sock_path(), "/run/loraham/lora868.sock") == 0);
     char *a3[] = { "voice", "--cli", "--data-socket", "/x/d", "--conf-socket", "/x/c", NULL };
     expect("both, with --cli (accepted; main handles it as before)", parse(6, a3) == 0 && strcmp(data_sock_path(), "/x/d") == 0 &&
                                strcmp(conf_sock_path(), "/x/c") == 0);

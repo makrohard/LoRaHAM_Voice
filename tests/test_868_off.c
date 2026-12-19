@@ -104,9 +104,9 @@ int main(void)
 
     /* The 433 sockets, and the 433 set on the CONF socket. */
     expect("no options: the 433 data default",
-           strcmp(data_sock_path(), loraham_sockpath("/run/loraham/lora433.sock", "/tmp/lora433.sock")) == 0);
+           strcmp(data_sock_path(), "/run/loraham/lora433.sock") == 0);
     expect("no options: the 433 CONF default",
-           strcmp(conf_sock_path(), loraham_sockpath("/run/loraham/loraconf433.sock", "/tmp/loraconf433.sock")) == 0);
+           strcmp(conf_sock_path(), "/run/loraham/loraconf433.sock") == 0);
     snprintf(path, sizeof(path), "%s/lora-t1.sock", tmpl);
     snprintf(other, sizeof(other), "%s/loraconf-t1.sock", tmpl);
     int ld = listen_at(path), lc = listen_at(other);
