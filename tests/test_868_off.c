@@ -149,7 +149,8 @@ int main(void)
         voice_usage(hf);
         fclose(hf);
     }
-    expect("the help names the 433 sockets and no 868", strstr(help, "/run/loraham/lora433.sock") && strstr(help, "/run/loraham/loraconf433.sock") &&
+    expect("the help names the 433 sockets and no 868", strstr(help, "(default: /run/loraham/lora433.sock)") &&
+                                                        strstr(help, "(default: /run/loraham/loraconf433.sock)") &&
                                                         !strstr(help, "868"));
 
     expect("the temporary directory removed (nothing left in it)", rmdir(tmpl) == 0);
