@@ -142,6 +142,16 @@ int main(void)
     expect("the save writes no 868_ key", !has868);
     unlink(conf_path);
 
+    /* The help of this build. */
+    char help[2048] = "";
+    FILE *hf = fmemopen(help, sizeof(help), "w");
+    if (hf) {
+        voice_usage(hf);
+        fclose(hf);
+    }
+    expect("the help names the 433 sockets and no 868", strstr(help, "lora433.sock") && strstr(help, "loraconf433.sock") &&
+                                                        !strstr(help, "868"));
+
     expect("the temporary directory removed (nothing left in it)", rmdir(tmpl) == 0);
     printf("%d OK, %d FAIL\n", g_ok, g_fail);
     return g_fail ? 1 : 0;

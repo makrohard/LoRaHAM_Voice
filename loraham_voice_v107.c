@@ -1686,14 +1686,16 @@ static void select_audio_device(void) {
  * Kommandozeile
  * ================================================================ */
 static void voice_usage(FILE *f) {
+    const char *data = VOICE_868 ? "by active_band, /run/loraham/lora433.sock or lora868.sock" : "/run/loraham/lora433.sock";
+    const char *conf = VOICE_868 ? "by active_band, /run/loraham/loraconf433.sock or loraconf868.sock" : "/run/loraham/loraconf433.sock";
     fprintf(f, "usage: loraham_voice [--cli|--gui] [--data-socket PATH] [--conf-socket PATH]\n"
                "  --cli / --gui       force the ncurses CLI or the GTK GUI (default: GUI with a display)\n"
                "  --data-socket PATH  the daemon's raw data socket"
-               " (default: by active_band, /run/loraham/lora433.sock; 868 alike)\n"
+               " (default: %s)\n"
                "  --conf-socket PATH  its CONF socket"
-               " (default: by active_band, /run/loraham/loraconf433.sock)\n"
+               " (default: %s)\n"
                "  with either socket option the band is fixed: the band toggle is off\n"
-               "  -h, --help          this help\n");
+               "  -h, --help          this help\n", data, conf);
 }
 
 /* 0 = go on, 1 = refused (reason + usage on stderr: exit 1), 2 = help shown (exit 0).
