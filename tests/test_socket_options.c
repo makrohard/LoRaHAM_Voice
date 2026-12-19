@@ -184,8 +184,8 @@ int main(void)
         voice_usage(hf);
         fclose(hf);
     }
-    expect("the help names both bands' sockets", strstr(help, "lora433.sock or lora868.sock") &&
-                                                 strstr(help, "loraconf433.sock or loraconf868.sock"));
+    expect("the help names both bands' sockets", strstr(help, "/run/loraham/lora433.sock or /run/loraham/lora868.sock") &&
+                                                 strstr(help, "/run/loraham/loraconf433.sock or /run/loraham/loraconf868.sock"));
 
     expect("the temporary directory removed (nothing left in it)", rmdir(tmpl) == 0);
     printf("%d OK, %d FAIL\n", g_ok, g_fail);

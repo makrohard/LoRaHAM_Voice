@@ -1686,8 +1686,8 @@ static void select_audio_device(void) {
  * Kommandozeile
  * ================================================================ */
 static void voice_usage(FILE *f) {
-    const char *data = VOICE_868 ? "by active_band, /run/loraham/lora433.sock or lora868.sock" : "/run/loraham/lora433.sock";
-    const char *conf = VOICE_868 ? "by active_band, /run/loraham/loraconf433.sock or loraconf868.sock" : "/run/loraham/loraconf433.sock";
+    const char *data = VOICE_868 ? "by active_band, /run/loraham/lora433.sock or /run/loraham/lora868.sock" : "/run/loraham/lora433.sock";
+    const char *conf = VOICE_868 ? "by active_band, /run/loraham/loraconf433.sock or /run/loraham/loraconf868.sock" : "/run/loraham/loraconf433.sock";
     fprintf(f, "usage: loraham_voice [--cli|--gui] [--data-socket PATH] [--conf-socket PATH]\n"
                "  --cli / --gui       force the ncurses CLI or the GTK GUI (default: GUI with a display)\n"
                "  --data-socket PATH  the daemon's raw data socket"
