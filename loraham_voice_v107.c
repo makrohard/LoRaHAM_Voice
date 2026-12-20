@@ -538,10 +538,12 @@ static int alsa_list_devices(char devs[][64], int max) {
     return n;
 }
 
+/* The microphone opens non-blocking: a read of one that gives no samples returns, and the transmission sees the talk
+ * key go off. */
 static snd_pcm_t* alsa_open(const char *dev, snd_pcm_stream_t dir, int period) {
     snd_pcm_t *pcm=NULL;
     snd_pcm_hw_params_t *hw=NULL;
-    if (snd_pcm_open(&pcm,dev,dir,0)<0) return NULL;
+    if (snd_pcm_open(&pcm,dev,dir,dir==SND_PCM_STREAM_CAPTURE?SND_PCM_NONBLOCK:0)<0) return NULL;
     snd_pcm_hw_params_alloca(&hw);
     snd_pcm_hw_params_any(pcm,hw);
     snd_pcm_hw_params_set_access(pcm,hw,SND_PCM_ACCESS_RW_INTERLEAVED);

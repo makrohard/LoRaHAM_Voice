@@ -22,9 +22,11 @@
  *     while they stay open;
  *   - the same, then `q`: the program ends by itself, and the packet that
  *     ends the transmission was its last one;
+ *   - both again without the test tone, with a microphone that stalls
+ *     (tests/slow_sound.c, argv[3], in place of the sound device);
  *   - the same listeners, a station received and played (tests/slow_sound.c,
- *     argv[3], in place of the sound device), then `q`: the program ends by
- *     itself, and the device was not closed under the playing.
+ *     argv[3]), then `q`: the program ends by itself, and the device was
+ *     not closed under the playing.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -313,6 +315,18 @@ static int read_tty_until(struct child *c, const char *want, int ms)
     }
 }
 
+/* Hold the talk key until the microphone of slow_sound.c is read: a held key repeats, and the transmission ends 400 ms
+ * after the last one. */
+static int talk_until_recording(struct child *c, char *err, size_t size)
+{
+    for (int i = 0; i < 100; i++)
+        if (write(c->master, " ", 1) != 1)
+            return 0;
+        else if (read_err_until(c, "recording", err, size, 100))
+            return 1;
+    return 0;
+}
+
 /* Read what arrives on fd within ms; the number of bytes, `last` holds the newest 16. */
 static size_t read_for(int fd, int ms, unsigned char last[16])
 {
@@ -477,19 +491,25 @@ int main(int argc, char **argv)
     close(lc);
 
     /* The talk key, then a second key while the transmission runs: `c` opens the settings after its end, not
-     * during it; `q` ends the program after it. */
+     * during it; `q` ends the program after it. The same with a microphone that gives no samples. */
     static const unsigned char fin[4] = { 0xC0, 0xDE, 0xC2, 0x04 };       /* the packet that ends a transmission */
-    for (int quit = 0; quit < 2; quit++) {
+    for (int run = 0; run < 4; run++) {
+        int quit = run & 1, stalled = run & 2;
         ld = listen_at(dsock);                    /* new ones: the run before left its data connection waiting */
         lc = listen_at(csock);
+        if (stalled)
+            setenv("LD_PRELOAD", argv[3], 1);
         started = start_on_pty(s1, &c) == 0;
+        unsetenv("LD_PRELOAD");
         expect(quit ? "started on a pty (talk key, then quit)" : "started on a pty (talk key, then the settings)", started);
         if (started) {
             unsigned char last[16] = { 0 };
             int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept(ld, NULL, NULL) : -1;
             struct pollfd p = { dfd, POLLIN, 0 };
-            int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
-            expect("the talk key starts a transmission", talking);
+            int pressed = stalled ? talk_until_recording(&c, err, sizeof(err)) : write(c.master, "t ", 2) == 2;
+            int talking = dfd >= 0 && pressed && poll(&p, 1, 10000) == 1;
+            expect(stalled ? "the talk key starts a transmission, the microphone stalls" :
+                             "the talk key starts a transmission", talking);
             if (quit) {
                 int sent = talking && write(c.master, "q", 1) == 1;
                 expect("then q: the transmission ends before the program does",
