@@ -210,11 +210,11 @@ static char conf_path[512] = "loraham_voice.conf";
 static int  data_fd    = -1;
 static int  conf_fd    = -1;
 static int  use_gui    = 0;
-static int  app_run    = 1;
+static atomic_int app_run    = 1;
 
-static volatile int ptt_active    = 0;
+static atomic_int   ptt_active    = 0;
 static volatile int ptt_in_config = 0; /* PTT sperren im Konfig-Dialog */
-static volatile int tone_test     = 0; /* 1 = 600Hz Testton statt Mikrofon */
+static atomic_int   tone_test     = 0; /* 1 = 600Hz Testton statt Mikrofon */
 
 static pthread_mutex_t mtx_sock  = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t mtx_hist  = PTHREAD_MUTEX_INITIALIZER;
