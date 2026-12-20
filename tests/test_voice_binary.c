@@ -334,11 +334,16 @@ static size_t read_for(int fd, int ms, unsigned char last[16])
     }
 }
 
-/* The child has ended by itself with exit 0 (awaited here). WNOWAIT: stop_child() still finds it. */
+/* The child ends by itself within 10 s, exit 0. WNOWAIT: stop_child() still finds it. */
 static int ended_well(struct child *c)
 {
     siginfo_t end = { 0 };
-    return waitid(P_PID, (id_t)c->pid, &end, WEXITED | WNOWAIT) == 0 && end.si_code == CLD_EXITED && end.si_status == 0;
+    struct pollfd gone = { pidfd_open(c->pid, 0), POLLIN, 0 };
+    int in_time = gone.fd >= 0 && poll(&gone, 1, 10000) == 1;
+    if (gone.fd >= 0)
+        close(gone.fd);
+    return in_time && waitid(P_PID, (id_t)c->pid, &end, WEXITED | WNOWAIT) == 0 &&
+           end.si_code == CLD_EXITED && end.si_status == 0;
 }
 
 /* What stderr holds right now (non-blocking). */
