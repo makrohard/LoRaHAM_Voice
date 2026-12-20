@@ -67,6 +67,9 @@ finds its display through `DISPLAY` or `WAYLAND_DISPLAY`, as before.
 
 If the daemon is not reachable at start, the app says so and does not connect later: start the daemon, then the app.
 
+Opening the settings or quitting while you talk ends the transmission first, so both can take a moment until its last
+packets are sent, longer with slow radio settings.
+
 ### 868 MHz band
 The app runs on 433 MHz only unless it is built with `-DLORAHAM_VOICE_868` (add it to the `gcc` line). Without it the
 band is fixed to 433 (`active_band` is 0 after loading, even if the file says 1), the `868_*` keys are neither read nor
@@ -176,6 +179,9 @@ Einstellungen ist aus. Ein leerer oder fehlender Pfad, ein Pfad ab 108 Bytes und
 Exit 1, auch GTK-eigene Optionen wie `--display=:0` (das Display kommt wie bisher aus `DISPLAY` oder
 `WAYLAND_DISPLAY`). Ist der Daemon beim Start nicht erreichbar, meldet die App das und verbindet sich nicht später neu: erst den
 Daemon, dann die App starten.
+
+Wer beim Sprechen die Einstellungen öffnet oder die App beendet, beendet zuerst die Sendung: Beides kann einen Moment
+dauern, bis die letzten Pakete gesendet sind, bei langsamen Funkeinstellungen länger.
 
 Das 868-MHz-Band ist nur mit `-DLORAHAM_VOICE_868` in der `gcc`-Zeile eingebaut. Ohne den Schalter läuft die App nur
 auf 433 MHz: `active_band` ist nach dem Laden 0, die `868_*`-Schlüssel werden weder gelesen noch geschrieben, und die
