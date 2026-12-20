@@ -613,6 +613,7 @@ static void build_pkt_hdr(uint8_t *out) {
     memcpy(out,&h,sizeof(h));
 }
 
+/* Best effort: the packet is lost if the socket is full, i.e. the daemon has read nothing for over a minute of talk. */
 static void send_raw(const void *buf, int len) {
     pthread_mutex_lock(&mtx_sock);
     if (data_fd>=0) (void)write(data_fd,buf,len);
