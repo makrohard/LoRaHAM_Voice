@@ -16,7 +16,10 @@
  *     Hintergrund"); read up to that line, then the child is killed (it would
  *     go on to the ALSA open and the CLI);
  *   - two listeners on the given sockets: the CONF listener receives the
- *     "SET FREQ=" line, and stderr carries no "not reachable" line.
+ *     "SET FREQ=" line, and stderr carries no "not reachable" line;
+ *   - the same listeners, the test tone, then the talk key and `c` in one
+ *     write: the transmission has ended when the settings show, and nothing
+ *     follows while they stay open.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -283,6 +286,49 @@ static int accept_read_until(struct child *c, int lfd, const char *want, char *b
     return strstr(buf, want) != NULL;
 }
 
+/* Read the terminal until `want` shows, or ms passed. */
+static int read_tty_until(struct child *c, const char *want, int ms)
+{
+    char buf[16384];
+    size_t n = 0;
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (;;) {
+        int left = ms - ms_since(&t0);
+        struct pollfd p = { c->master, POLLIN, 0 };
+        if (left <= 0 || n + 1 >= sizeof(buf) || poll(&p, 1, left) <= 0)
+            return 0;
+        ssize_t r = read(c->master, buf + n, sizeof(buf) - 1 - n);
+        if (r <= 0)
+            return 0;
+        n += (size_t)r;
+        buf[n] = '\0';
+        if (strstr(buf, want))
+            return 1;
+    }
+}
+
+/* Read what arrives on fd within ms; the number of bytes, `last` holds the newest 16. */
+static size_t read_for(int fd, int ms, unsigned char last[16])
+{
+    unsigned char buf[16 + 4096];
+    size_t total = 0;
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (;;) {
+        int left = ms - ms_since(&t0);
+        struct pollfd p = { fd, POLLIN, 0 };
+        if (poll(&p, 1, left > 0 ? left : 0) <= 0)
+            return total;
+        memcpy(buf, last, 16);
+        ssize_t r = read(fd, buf + 16, 4096);
+        if (r <= 0)
+            return total;
+        total += (size_t)r;
+        memcpy(last, buf + r, 16);
+    }
+}
+
 /* What stderr holds right now (non-blocking). */
 static void drain_err(struct child *c, char *buf, size_t size)
 {
@@ -334,6 +380,7 @@ int main(int argc, char **argv)
     fprintf(f, "audio_capture=null\naudio_playback=null\n");
     fclose(f);
 
+    setenv("TERM", "xterm", 1);                   /* a CI job has none; the CLI needs one */
     char err[4096], out[4096];
     char longp[120];
     memset(longp, 'p', 108);
@@ -409,6 +456,27 @@ int main(int argc, char **argv)
     }
     expect("listeners: the SET FREQ line arrives on the given CONF socket", conf_seen);
     expect("listeners: no not-reachable line", strstr(err, "Daemon nicht erreichbar") == NULL);
+    close(ld);
+    close(lc);
+
+    /* The talk key, then `c` at once: the settings open after the transmission has ended, not during it. */
+    ld = listen_at(dsock);                        /* new ones: the run above left its data connection waiting */
+    lc = listen_at(csock);
+    started = start_on_pty(s1, &c) == 0;
+    expect("started on a pty (talk key, then the settings)", started);
+    if (started) {
+        static const unsigned char fin[4] = { 0xC0, 0xDE, 0xC2, 0x04 };   /* the packet that ends a transmission */
+        unsigned char last[16] = { 0 };
+        int ready = read_tty_until(&c, "[SPACE=PTT]", 10000);
+        int dfd = ready ? accept(ld, NULL, NULL) : -1;
+        int opened = ready && write(c.master, "t c", 3) == 3 && read_tty_until(&c, "Allgemein", 20000);
+        expect("talk key, then c: the settings open", opened);
+        expect("the transmission has ended by then", read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
+        expect("nothing is sent while the settings are open", opened && read_for(dfd, 1500, last) == 0);
+        stop_child(&c);
+        if (dfd >= 0)
+            close(dfd);
+    }
     close(ld);
     close(lc);
 

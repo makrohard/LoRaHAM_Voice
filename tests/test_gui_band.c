@@ -2,7 +2,8 @@
  * The GUI half of the band lock (README "Usage"): the settings dialog's band
  * combo, built by band_combo_new(), is selectable without the socket options
  * and not selectable with either of them (built with -DLORAHAM_VOICE_868);
- * without the 868 switch it holds 433 only and is never selectable. The voice source is compiled in with
+ * without the 868 switch it holds 433 only and is never selectable. And the talk key held while the settings
+ * dialog opens: the transmission has ended by then. The voice source is compiled in with
  * LORAHAM_VOICE_NO_MAIN and GTK; it needs a display, which CI gives it through
  * xvfb-run: `xvfb-run -a ./run_tests.sh gui` (it fails without a display).
  */
@@ -37,6 +38,44 @@ static void combo_for(int argc, char **argv, int *sensitive, int *active)
     *sensitive = gtk_widget_get_sensitive(c);
     *active = gtk_combo_box_get_active(GTK_COMBO_BOX(c));
     g_object_unref(c);
+}
+
+/* While the settings dialog is open: what the transmission sent last, and the talk key; then close the dialog. */
+static int g_sock = -1, g_ended, g_key_off;
+static gboolean in_dialog(gpointer ud)
+{
+    unsigned char buf[4096];
+    ssize_t r, n = 0;
+    (void)ud;
+    while ((r = recv(g_sock, buf, sizeof(buf), MSG_DONTWAIT)) > 0)
+        n = r;                                    /* a datagram socket: one packet per read */
+    g_ended = n == (ssize_t)sizeof(PktEnd_t) && buf[3] == PKT_FIN;
+    g_key_off = !ptt_active && !strncmp(gtk_button_get_label(GTK_BUTTON(g_btn_ptt)), "SPRECHEN", 8);
+    GList *all = gtk_window_list_toplevels();
+    for (GList *i = all; i; i = i->next)
+        if (GTK_IS_DIALOG(i->data))
+            gtk_dialog_response(GTK_DIALOG(i->data), GTK_RESPONSE_CANCEL);
+    g_list_free(all);
+    return G_SOURCE_REMOVE;
+}
+
+static void settings_while_talking(void)
+{
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) || !c2_init(CFG.codec_mode_idx)) {
+        expect("talk key held, settings: the setup", 0);
+        return;
+    }
+    data_fd = sv[0];
+    g_sock = sv[1];
+    tone_test = 1;                                /* no audio device needed */
+    g_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    g_btn_ptt = gtk_button_new();
+    gui_ptt_press(NULL, NULL);
+    g_idle_add(in_dialog, NULL);
+    gui_config_dialog();
+    expect("talk key held, then the settings: the transmission has ended when they show", g_ended);
+    expect("the talk key is off and its button says so", g_key_off);
 }
 
 int main(int argc, char **argv)
@@ -78,6 +117,8 @@ int main(int argc, char **argv)
     expect("--conf-socket: the band combo is not selectable", sens == 0);
     combo_for(5, a3, &sens, &act);
     expect("both options: the band combo is not selectable", sens == 0);
+
+    settings_while_talking();
 
     printf("%d OK, %d FAIL\n", g_ok, g_fail);
     return g_fail ? 1 : 0;

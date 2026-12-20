@@ -73,6 +73,7 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <signal.h>
 #include <time.h>
 #include <math.h>
@@ -741,6 +742,29 @@ static void *tx_thread(void *arg) {
     return NULL;
 }
 
+static atomic_int tx_threads = 0;   /* transmit threads that run */
+
+static void *tx_run(void *arg) {
+    tx_thread(arg);
+    atomic_fetch_sub(&tx_threads,1);
+    return NULL;
+}
+
+/* Talk key on. */
+static void tx_start(void) {
+    pthread_t tid;
+    ptt_active=1;
+    atomic_fetch_add(&tx_threads,1);
+    if (pthread_create(&tid,NULL,tx_run,NULL)==0) pthread_detach(tid);
+    else atomic_fetch_sub(&tx_threads,1);
+}
+
+/* Talk key off, and wait for the end of the transmission: its thread uses the settings and the encoder. */
+static void tx_stop_and_wait(void) {
+    ptt_active=0;
+    while (atomic_load(&tx_threads)>0) usleep(10000);
+}
+
 /* ================================================================
  * RX-Thread: net lesen → dekodieren → ALSA abspielen
  * ================================================================ */
@@ -1102,6 +1126,7 @@ static void cli_cfg_draw(WINDOW *w, int cur){
 
 static void cli_config_menu(void) {
     ptt_in_config=1; cli_in_config=1;
+    tx_stop_and_wait();
     int rows,cols; getmaxyx(stdscr,rows,cols);
     WINDOW *w=newwin(rows,cols,0,0);
     keypad(w,TRUE);
@@ -1168,7 +1193,7 @@ static void cli_main(void) {
     cli_redraw_bottom();
 
     struct timespec last_space={0,0};
-    pthread_t tid_tx={0}, tid_rx;
+    pthread_t tid_rx;
     pthread_create(&tid_rx,NULL,rx_thread,NULL);
     int tick=0;
 
@@ -1178,11 +1203,7 @@ static void cli_main(void) {
         if (!cli_in_config) {
             if (ch==' ') {
                 clock_gettime(CLOCK_MONOTONIC,&last_space);
-                if (!ptt_active) {
-                    ptt_active=1;
-                    pthread_create(&tid_tx,NULL,tx_thread,NULL);
-                    pthread_detach(tid_tx);
-                }
+                if (!ptt_active) tx_start();
             }
             if (ch=='q'||ch=='Q') { app_run=0; break; }
             if (ch=='c'||ch=='C') { cli_config_menu(); }
@@ -1286,8 +1307,7 @@ static void gui_ptt_press(GtkWidget *w, gpointer ud) {
         gtk_label_set_text(GTK_LABEL(g_lbl_status),"Nicht verbunden!");
         return;
     }
-    ptt_active=1;
-    pthread_t tid; pthread_create(&tid,NULL,tx_thread,NULL); pthread_detach(tid);
+    tx_start();
     gtk_button_set_label(GTK_BUTTON(g_btn_ptt),"● SENDE...");
 }
 static void gui_ptt_release(GtkWidget *w, gpointer ud) {
@@ -1400,6 +1420,8 @@ static GtkWidget *band_combo_new(void) {
 
 static void gui_config_dialog(void) {
     ptt_in_config=1;
+    gui_ptt_release(NULL,NULL);
+    tx_stop_and_wait();
     GtkWidget *dlg=gtk_dialog_new_with_buttons(
         "LoRaHAM Voice Konfiguration",GTK_WINDOW(g_win),
         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,

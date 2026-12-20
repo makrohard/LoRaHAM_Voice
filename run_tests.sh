@@ -3,7 +3,7 @@
 # (LORAHAM_VOICE_NO_MAIN, -DNO_GTK) with the 868 build switch, the default build
 # without it (433 only), both binaries built both ways, then the default CLI and
 # GTK binaries as processes.
-# `./run_tests.sh gui`: the GTK band combo test instead; it needs a display
+# `./run_tests.sh gui`: the GTK test instead; it needs a display
 # (CI: xvfb-run -a ./run_tests.sh gui) and fails without one.
 set -euo pipefail
 cd "$(dirname "$0")"
