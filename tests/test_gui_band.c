@@ -69,18 +69,17 @@ static int next_packet(void)
     return recv(g_sock, buf, sizeof(buf), 0) >= 4 ? buf[3] : 0;
 }
 
-/* Let go and pressed again right after the first packet, while the transmission still runs. */
+/* Let go and pressed again while the transmission is held at its first packet. */
 static void pressed_again_at_once(void)
 {
-    int type, headers = 0, ends = 0;
+    int type, ends = 0;
+    pthread_mutex_lock(&mtx_sock);
     gui_ptt_press(NULL, NULL);
-    expect("talk key: a transmission starts", next_packet() == PKT_HDR);
     gui_ptt_release(NULL, NULL);
     gui_ptt_press(NULL, NULL);
-    while ((type = next_packet()) == PKT_HDR)
-        headers++;
-    expect("let go and pressed again: the running transmission goes on, no second one beside it",
-           type == PKT_VOICE && headers == 0);
+    pthread_mutex_unlock(&mtx_sock);
+    expect("talk key: a transmission starts", next_packet() == PKT_HDR);
+    expect("let go and pressed again: one transmission, no second one beside it", next_packet() == PKT_VOICE);
     gui_ptt_release(NULL, NULL);
     while ((type = next_packet()) && type != PKT_FIN)
         ;
