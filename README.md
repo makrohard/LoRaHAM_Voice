@@ -74,7 +74,8 @@ written, and the settings show no 868 rows or tab. With it, both bands work as b
 
 Tests: `./run_tests.sh` (needs the build packages above; no display, terminal or audio device: the socket-option test
 with `-DLORAHAM_VOICE_868`, `tests/test_868_off.c` without it, and both binaries built both ways), and the GUI's
-test (band combo, settings while talking) `xvfb-run -a ./run_tests.sh gui` (needs a display: Xvfb; it runs in both builds).
+test (band combo, talk key, settings while talking) `xvfb-run -a ./run_tests.sh gui` (needs a display: Xvfb; it runs in
+both builds).
  
 Example:
 

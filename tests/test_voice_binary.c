@@ -17,9 +17,9 @@
  *     go on to the ALSA open and the CLI);
  *   - two listeners on the given sockets: the CONF listener receives the
  *     "SET FREQ=" line, and stderr carries no "not reachable" line;
- *   - the same listeners, the test tone, then the talk key and `c` in one
- *     write: the transmission has ended when the settings show, and nothing
- *     follows while they stay open.
+ *   - the same listeners, the test tone and the talk key, then `c`: the
+ *     transmission has ended when the settings show, and nothing follows
+ *     while they stay open.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -459,7 +459,7 @@ int main(int argc, char **argv)
     close(ld);
     close(lc);
 
-    /* The talk key, then `c` at once: the settings open after the transmission has ended, not during it. */
+    /* The talk key, then `c` while the transmission runs: the settings open after its end. */
     ld = listen_at(dsock);                        /* new ones: the run above left its data connection waiting */
     lc = listen_at(csock);
     started = start_on_pty(s1, &c) == 0;
@@ -469,7 +469,10 @@ int main(int argc, char **argv)
         unsigned char last[16] = { 0 };
         int ready = read_tty_until(&c, "[SPACE=PTT]", 10000);
         int dfd = ready ? accept(ld, NULL, NULL) : -1;
-        int opened = ready && write(c.master, "t c", 3) == 3 && read_tty_until(&c, "Allgemein", 20000);
+        struct pollfd p = { dfd, POLLIN, 0 };
+        int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
+        expect("the talk key starts a transmission", talking);
+        int opened = talking && write(c.master, "c", 1) == 1 && read_tty_until(&c, "Allgemein", 20000);
         expect("talk key, then c: the settings open", opened);
         expect("the transmission has ended by then", read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
         expect("nothing is sent while the settings are open", opened && read_for(dfd, 1500, last) == 0);

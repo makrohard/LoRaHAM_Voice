@@ -19,5 +19,5 @@ jobs:
         run: cc -std=gnu11 -Wall -DNO_GTK -o /tmp/loraham_voice_cli loraham_voice_v107.c -lcodec2 -lasound -lncurses -lpthread -lm
       - name: Tests
         run: ./run_tests.sh
-      - name: GUI band test (GTK under xvfb)
+      - name: GUI test (GTK under xvfb)
         run: xvfb-run -a ./run_tests.sh gui

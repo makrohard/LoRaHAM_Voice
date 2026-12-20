@@ -744,8 +744,14 @@ static void *tx_thread(void *arg) {
 
 static atomic_int tx_threads = 0;   /* transmit threads that run */
 
+/* One transmission at a time: let go and pressed again at once, the running one either goes on
+ * or ends first, and then the new one starts if the talk key is still on. */
+static pthread_mutex_t mtx_tx = PTHREAD_MUTEX_INITIALIZER;
+
 static void *tx_run(void *arg) {
-    tx_thread(arg);
+    pthread_mutex_lock(&mtx_tx);
+    if (ptt_active) tx_thread(arg);
+    pthread_mutex_unlock(&mtx_tx);
     atomic_fetch_sub(&tx_threads,1);
     return NULL;
 }

@@ -2,8 +2,9 @@
  * The GUI half of the band lock (README "Usage"): the settings dialog's band
  * combo, built by band_combo_new(), is selectable without the socket options
  * and not selectable with either of them (built with -DLORAHAM_VOICE_868);
- * without the 868 switch it holds 433 only and is never selectable. And the talk key held while the settings
- * dialog opens: the transmission has ended by then. The voice source is compiled in with
+ * without the 868 switch it holds 433 only and is never selectable. The talk key held while the settings
+ * dialog opens: the transmission has ended by then. The talk key let go and pressed again: one
+ * transmission at a time, and no press is lost. The voice source is compiled in with
  * LORAHAM_VOICE_NO_MAIN and GTK; it needs a display, which CI gives it through
  * xvfb-run: `xvfb-run -a ./run_tests.sh gui` (it fails without a display).
  */
@@ -59,19 +60,43 @@ static gboolean in_dialog(gpointer ud)
     return G_SOURCE_REMOVE;
 }
 
+/* The type of the next packet on the stand-in socket; 0: none came within 10 s. */
+static int next_packet(void)
+{
+    unsigned char buf[4096];
+    struct timeval limit = { 10, 0 };
+    setsockopt(g_sock, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
+    return recv(g_sock, buf, sizeof(buf), 0) >= 4 ? buf[3] : 0;
+}
+
+/* Let go and pressed again right after the first packet, while the transmission still runs. */
+static void pressed_again_at_once(void)
+{
+    int type, headers = 0, ends = 0;
+    gui_ptt_press(NULL, NULL);
+    expect("talk key: a transmission starts", next_packet() == PKT_HDR);
+    gui_ptt_release(NULL, NULL);
+    gui_ptt_press(NULL, NULL);
+    while ((type = next_packet()) == PKT_HDR)
+        headers++;
+    expect("let go and pressed again: the running transmission goes on, no second one beside it",
+           type == PKT_VOICE && headers == 0);
+    gui_ptt_release(NULL, NULL);
+    while ((type = next_packet()) && type != PKT_FIN)
+        ;
+    expect("let go: it ends", type == PKT_FIN);
+    gui_ptt_press(NULL, NULL);                    /* during the pause that follows the closing packet */
+    expect("pressed again while it ends: a new transmission follows", next_packet() == PKT_HDR);
+    tx_stop_and_wait();
+    for (unsigned char buf[4096]; recv(g_sock, buf, sizeof(buf), MSG_DONTWAIT) >= 4; )
+        ends += buf[3] == PKT_FIN;
+    expect("let go: it ends once", ends == 1);
+}
+
 static void settings_while_talking(void)
 {
-    int sv[2];
-    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) || !c2_init(CFG.codec_mode_idx)) {
-        expect("talk key held, settings: the setup", 0);
-        return;
-    }
-    data_fd = sv[0];
-    g_sock = sv[1];
-    tone_test = 1;                                /* no audio device needed */
-    g_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    g_btn_ptt = gtk_button_new();
     gui_ptt_press(NULL, NULL);
+    expect("talk key, before the settings: a transmission starts", next_packet() == PKT_HDR);
     g_idle_add(in_dialog, NULL);
     gui_config_dialog();
     expect("talk key held, then the settings: the transmission has ended when they show", g_ended);
@@ -118,6 +143,17 @@ int main(int argc, char **argv)
     combo_for(5, a3, &sens, &act);
     expect("both options: the band combo is not selectable", sens == 0);
 
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) || !c2_init(CFG.codec_mode_idx)) {
+        expect("the stand-in socket and the encoder", 0);
+        return 1;
+    }
+    data_fd = sv[0];
+    g_sock = sv[1];
+    tone_test = 1;                                /* no audio device needed */
+    g_win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    g_btn_ptt = gtk_button_new();
+    pressed_again_at_once();
     settings_while_talking();
 
     printf("%d OK, %d FAIL\n", g_ok, g_fail);
