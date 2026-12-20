@@ -19,7 +19,9 @@
  *     "SET FREQ=" line, and stderr carries no "not reachable" line;
  *   - the same listeners, the test tone and the talk key, then `c`: the
  *     transmission has ended when the settings show, and nothing follows
- *     while they stay open.
+ *     while they stay open;
+ *   - the same, then `q`: the program ends by itself, and the packet that
+ *     ends the transmission was its last one.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -459,29 +461,40 @@ int main(int argc, char **argv)
     close(ld);
     close(lc);
 
-    /* The talk key, then `c` while the transmission runs: the settings open after its end. */
-    ld = listen_at(dsock);                        /* new ones: the run above left its data connection waiting */
-    lc = listen_at(csock);
-    started = start_on_pty(s1, &c) == 0;
-    expect("started on a pty (talk key, then the settings)", started);
-    if (started) {
-        static const unsigned char fin[4] = { 0xC0, 0xDE, 0xC2, 0x04 };   /* the packet that ends a transmission */
-        unsigned char last[16] = { 0 };
-        int ready = read_tty_until(&c, "[SPACE=PTT]", 10000);
-        int dfd = ready ? accept(ld, NULL, NULL) : -1;
-        struct pollfd p = { dfd, POLLIN, 0 };
-        int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
-        expect("the talk key starts a transmission", talking);
-        int opened = talking && write(c.master, "c", 1) == 1 && read_tty_until(&c, "Allgemein", 20000);
-        expect("talk key, then c: the settings open", opened);
-        expect("the transmission has ended by then", read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
-        expect("nothing is sent while the settings are open", opened && read_for(dfd, 1500, last) == 0);
-        stop_child(&c);
-        if (dfd >= 0)
-            close(dfd);
+    /* The talk key, then a second key while the transmission runs: `c` opens the settings after its end, not
+     * during it; `q` ends the program after it. */
+    static const unsigned char fin[4] = { 0xC0, 0xDE, 0xC2, 0x04 };       /* the packet that ends a transmission */
+    for (int quit = 0; quit < 2; quit++) {
+        ld = listen_at(dsock);                    /* new ones: the run before left its data connection waiting */
+        lc = listen_at(csock);
+        started = start_on_pty(s1, &c) == 0;
+        expect(quit ? "started on a pty (talk key, then quit)" : "started on a pty (talk key, then the settings)", started);
+        if (started) {
+            unsigned char last[16] = { 0 };
+            int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept(ld, NULL, NULL) : -1;
+            struct pollfd p = { dfd, POLLIN, 0 };
+            int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
+            expect("the talk key starts a transmission", talking);
+            if (quit) {
+                int sent = talking && write(c.master, "q", 1) == 1;
+                expect("then q: the transmission ends before the program does",
+                       sent && read_for(dfd, 20000, last) > 16 && memcmp(last, fin, 4) == 0);
+                siginfo_t end = { 0 };            /* WNOWAIT: stop_child() still finds the ended child */
+                expect("the program ends by itself, exit 0", sent && waitid(P_PID, (id_t)c.pid, &end, WEXITED | WNOWAIT) == 0 &&
+                                                             end.si_code == CLD_EXITED && end.si_status == 0);
+            } else {
+                int opened = talking && write(c.master, "c", 1) == 1 && read_tty_until(&c, "Allgemein", 20000);
+                expect("then c: the settings open", opened);
+                expect("the transmission has ended by then", read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
+                expect("nothing is sent while the settings are open", opened && read_for(dfd, 1500, last) == 0);
+            }
+            stop_child(&c);
+            if (dfd >= 0)
+                close(dfd);
+        }
+        close(ld);
+        close(lc);
     }
-    close(ld);
-    close(lc);
 
     /* The GTK binary, with no display: a --gui that is a socket operand must not choose the GUI (which would
      * end in GTK's "cannot open display"); the run takes the CLI path and is ended at run_notty's bound. */

@@ -1816,7 +1816,7 @@ int main(int argc, char **argv) {
     }
 
     /* Aufräumen */
-    ptt_active=0; app_run=0;
+    app_run=0; tx_stop_and_wait();
     config_save();
     if (pcm_cap)  snd_pcm_close(pcm_cap);
     if (pcm_play) snd_pcm_close(pcm_play);
