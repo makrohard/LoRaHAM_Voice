@@ -667,7 +667,7 @@ static void *tx_thread(void *arg) {
             } else {
                 int got=0;
                 while (got<c2_spf) {
-                    if (!ptt_active) break;
+                    if (!ptt_active || !pcm_cap) break;   /* no microphone (test tone switched off): silence */
                     int r = alsa_read(pcm_cap,
                                       pcmbuf + f*c2_spf + got,
                                       c2_spf - got);

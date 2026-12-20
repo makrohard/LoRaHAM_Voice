@@ -24,6 +24,9 @@
  *     ends the transmission was its last one;
  *   - both again without the test tone, with a microphone that stalls
  *     (tests/slow_sound.c, argv[3], in place of the sound device);
+ *   - the same listeners, no microphone (it does not open; slow_sound.c), the
+ *     test tone and the talk key, the test tone switched off while it sends:
+ *     the transmission ends with the talk key, then `q`: exit 0;
  *   - the same listeners, a station received and played (tests/slow_sound.c,
  *     argv[3]), then `q`: the program ends by itself, and the device was
  *     not closed under the playing.
@@ -535,6 +538,36 @@ int main(int argc, char **argv)
         close(ld);
         close(lc);
     }
+
+    /* No microphone: the test tone switched off while it sends does not read the microphone that did not open. */
+    ld = listen_at(dsock);
+    lc = listen_at(csock);
+    setenv("LD_PRELOAD", argv[3], 1);
+    setenv("SLOW_SOUND_NO_MIC", "1", 1);
+    started = start_on_pty(s1, &c) == 0;
+    unsetenv("SLOW_SOUND_NO_MIC");
+    unsetenv("LD_PRELOAD");
+    expect("started on a pty (no microphone, the test tone switched off while it sends)", started);
+    if (started) {
+        unsigned char last[16] = { 0 };
+        int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept_in_time(ld) : -1;
+        struct pollfd p = { dfd, POLLIN, 0 };
+        int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
+        expect("no microphone: the test tone and the talk key start a transmission", talking);
+        int off = talking && write(c.master, "t", 1) == 1;
+        for (int i = 0; off && i < 10; i++) {               /* the talk key held for a second after it */
+            off = write(c.master, " ", 1) == 1;
+            read_for(dfd, 100, last);
+        }
+        expect("the test tone off while it sends: the transmission ends with the talk key",
+               off && read_for(dfd, 3000, last) > 0 && memcmp(last, fin, 4) == 0);
+        expect("then q: the program ends by itself, exit 0", off && write(c.master, "q", 1) == 1 && ended_well(&c));
+        stop_child(&c);
+        if (dfd >= 0)
+            close(dfd);
+    }
+    close(ld);
+    close(lc);
 
     /* Quit while a station is received: the sound device is not closed while it plays. */
     ld = listen_at(dsock);
