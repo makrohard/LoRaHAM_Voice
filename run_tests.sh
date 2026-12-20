@@ -4,7 +4,8 @@
 # without it (433 only), both binaries built both ways, then the default CLI and
 # GTK binaries as processes.
 # `./run_tests.sh gui`: the GTK test instead; it needs a display
-# (CI: xvfb-run -a ./run_tests.sh gui) and fails without one.
+# (CI: xvfb-run -a ./run_tests.sh gui) and fails without one. Each of its two
+# programs may take 60 s: one that hangs fails (exit 124).
 set -euo pipefail
 cd "$(dirname "$0")"
 out="$(mktemp -d)"
@@ -13,10 +14,10 @@ libs=(-lcodec2 -lasound -lncurses -lpthread -lm)
 if [ "${1:-}" = gui ]; then
     # shellcheck disable=SC2046  # pkg-config prints several words on purpose
     cc -std=gnu11 -Wall -DLORAHAM_VOICE_868 -o "$out/test_gui_band_868" tests/test_gui_band.c $(pkg-config --cflags --libs gtk+-3.0) "${libs[@]}"
-    "$out/test_gui_band_868"
+    timeout 60 "$out/test_gui_band_868"
     # shellcheck disable=SC2046
     cc -std=gnu11 -Wall -o "$out/test_gui_band" tests/test_gui_band.c $(pkg-config --cflags --libs gtk+-3.0) "${libs[@]}"
-    "$out/test_gui_band"
+    timeout 60 "$out/test_gui_band"
     exit 0
 fi
 cc -std=gnu11 -Wall -DNO_GTK -DLORAHAM_VOICE_868 -o "$out/test_socket_options" tests/test_socket_options.c "${libs[@]}"

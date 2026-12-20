@@ -315,6 +315,13 @@ static int read_tty_until(struct child *c, const char *want, int ms)
     }
 }
 
+/* The connection waiting on lfd, within 10 s; -1: none came. */
+static int accept_in_time(int lfd)
+{
+    struct pollfd p = { lfd, POLLIN, 0 };
+    return poll(&p, 1, 10000) == 1 ? accept(lfd, NULL, NULL) : -1;
+}
+
 /* Hold the talk key until the microphone of slow_sound.c is read: a held key repeats, and the transmission ends 400 ms
  * after the last one. */
 static int talk_until_recording(struct child *c, char *err, size_t size)
@@ -504,7 +511,7 @@ int main(int argc, char **argv)
         expect(quit ? "started on a pty (talk key, then quit)" : "started on a pty (talk key, then the settings)", started);
         if (started) {
             unsigned char last[16] = { 0 };
-            int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept(ld, NULL, NULL) : -1;
+            int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept_in_time(ld) : -1;
             struct pollfd p = { dfd, POLLIN, 0 };
             int pressed = stalled ? talk_until_recording(&c, err, sizeof(err)) : write(c.master, "t ", 2) == 2;
             int talking = dfd >= 0 && pressed && poll(&p, 1, 10000) == 1;
@@ -539,7 +546,7 @@ int main(int argc, char **argv)
     if (started) {
         unsigned char rx[32 + 7 + 32 * 8] = { 0xC0, 0xDE, 0xC2, 0x01 };   /* the opening packet (Codec2-3200), then */
         memcpy(rx + 32, "\xC0\xDE\xC2\x02\0\0\x20", 7);                  /* a voice packet of 32 frames, 640 ms */
-        int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept(ld, NULL, NULL) : -1;
+        int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept_in_time(ld) : -1;
         int heard = dfd >= 0 && write(dfd, rx, sizeof(rx)) == sizeof(rx) &&
                     read_err_until(&c, "playing", err, sizeof(err), 10000);
         expect("the received voice plays", heard);
