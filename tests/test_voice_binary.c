@@ -25,8 +25,9 @@
  *   - both again without the test tone, with a microphone that stalls
  *     (tests/slow_sound.c, argv[3], in place of the sound device);
  *   - the same listeners, no microphone (it does not open; slow_sound.c), the
- *     test tone and the talk key, the test tone switched off while it sends:
- *     the transmission ends with the talk key, then `q`: exit 0;
+ *     test tone and the talk key: the tone is sent no faster than it lasts;
+ *     the test tone switched off while it sends: silence is sent, no faster
+ *     than it lasts, the transmission ends with the talk key, then `q`: exit 0;
  *   - the same listeners, a station received and played (tests/slow_sound.c,
  *     argv[3]), then `q`: the program ends by itself, and the device was
  *     not closed under the playing.
@@ -337,6 +338,45 @@ static int talk_until_recording(struct child *c, char *err, size_t size)
     return 0;
 }
 
+/* The check's name with the run it belongs to (the test tone or the stalled microphone). */
+static const char *in_run(const char *check, int stalled)
+{
+    static char name[160];
+    snprintf(name, sizeof(name), "%s (%s)", check, stalled ? "stalled microphone" : "test tone");
+    return name;
+}
+
+/* Hold the talk key for ms and read fd meanwhile: the milliseconds of sound the voice packets carry
+ * (Codec2-3200, the default: 8 bytes per frame of 20 ms). */
+static int held_voice_ms(struct child *c, int fd, int ms)
+{
+    static unsigned char buf[65536];
+    size_t n = 0;
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (int now, key = 0; (now = ms_since(&t0)) < ms && n < sizeof(buf); ) {
+        if (now >= key) {                                   /* a held key repeats */
+            if (write(c->master, " ", 1) != 1)
+                return -1;
+            key = now + 100;
+        }
+        struct pollfd p = { fd, POLLIN, 0 };
+        if (poll(&p, 1, 10) == 1) {
+            ssize_t r = read(fd, buf + n, sizeof(buf) - n);
+            if (r <= 0)
+                return -1;
+            n += (size_t)r;
+        }
+    }
+    int sound = 0;
+    for (size_t i = 0; i + 7 <= n; i++)
+        if (buf[i] == 0xC0 && buf[i + 1] == 0xDE && buf[i + 2] == 0xC2 && buf[i + 3] == 0x02) {
+            sound += buf[i + 6] * 20;
+            i += 6 + buf[i + 6] * 8;
+        }
+    return sound;
+}
+
 /* Read what arrives on fd within ms; the number of bytes, `last` holds the newest 16. */
 static size_t read_for(int fd, int ms, unsigned char last[16])
 {
@@ -511,25 +551,28 @@ int main(int argc, char **argv)
             setenv("LD_PRELOAD", argv[3], 1);
         started = start_on_pty(s1, &c) == 0;
         unsetenv("LD_PRELOAD");
-        expect(quit ? "started on a pty (talk key, then quit)" : "started on a pty (talk key, then the settings)", started);
+        const char *start = quit ? "started on a pty (talk key, then quit)"
+                                 : "started on a pty (talk key, then the settings)";
+        expect(in_run(start, stalled), started);
         if (started) {
             unsigned char last[16] = { 0 };
             int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept_in_time(ld) : -1;
             struct pollfd p = { dfd, POLLIN, 0 };
             int pressed = stalled ? talk_until_recording(&c, err, sizeof(err)) : write(c.master, "t ", 2) == 2;
             int talking = dfd >= 0 && pressed && poll(&p, 1, 10000) == 1;
-            expect(stalled ? "the talk key starts a transmission, the microphone stalls" :
-                             "the talk key starts a transmission", talking);
+            expect(in_run("the talk key starts a transmission", stalled), talking);
             if (quit) {
                 int sent = talking && write(c.master, "q", 1) == 1;
-                expect("then q: the transmission ends before the program does",
+                expect(in_run("then q: the transmission ends before the program does", stalled),
                        sent && read_for(dfd, 20000, last) > 16 && memcmp(last, fin, 4) == 0);
-                expect("the program ends by itself, exit 0", sent && ended_well(&c));
+                expect(in_run("the program ends by itself, exit 0", stalled), sent && ended_well(&c));
             } else {
                 int opened = talking && write(c.master, "c", 1) == 1 && read_tty_until(&c, "Allgemein", 20000);
-                expect("then c: the settings open", opened);
-                expect("the transmission has ended by then", read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
-                expect("nothing is sent while the settings are open", opened && read_for(dfd, 1500, last) == 0);
+                expect(in_run("then c: the settings open", stalled), opened);
+                expect(in_run("the transmission has ended by then", stalled),
+                       read_for(dfd, 0, last) > 16 && memcmp(last, fin, 4) == 0);
+                expect(in_run("nothing is sent while the settings are open", stalled),
+                       opened && read_for(dfd, 1500, last) == 0);
             }
             stop_child(&c);
             if (dfd >= 0)
@@ -554,11 +597,15 @@ int main(int argc, char **argv)
         struct pollfd p = { dfd, POLLIN, 0 };
         int talking = dfd >= 0 && write(c.master, "t ", 2) == 2 && poll(&p, 1, 10000) == 1;
         expect("no microphone: the test tone and the talk key start a transmission", talking);
-        int off = talking && write(c.master, "t", 1) == 1;
-        for (int i = 0; off && i < 10; i++) {               /* the talk key held for a second after it */
-            off = write(c.master, " ", 1) == 1;
-            read_for(dfd, 100, last);
-        }
+        int tone = talking ? held_voice_ms(&c, dfd, 2000) : -1;
+        expect("the test tone is sent no faster than it lasts",
+               tone > 0 && tone <= 2000 + 2 * 260);         /* + the packet under way and the next, 260 ms each */
+        int off = tone >= 0 && write(c.master, "t", 1) == 1;
+        read_for(dfd, 0, last);                             /* what was sent before */
+        int sound = off ? held_voice_ms(&c, dfd, 2000) : -1;
+        expect("the test tone off while it sends: silence is sent, no faster than it lasts",
+               sound > 0 && sound <= 2000 + 2 * 260);       /* + the packet under way and the next, 260 ms each */
+        off = sound >= 0;
         expect("the test tone off while it sends: the transmission ends with the talk key",
                off && read_for(dfd, 3000, last) > 0 && memcmp(last, fin, 4) == 0);
         expect("then q: the program ends by itself, exit 0", off && write(c.master, "q", 1) == 1 && ended_well(&c));

@@ -613,7 +613,7 @@ static void build_pkt_hdr(uint8_t *out) {
     memcpy(out,&h,sizeof(h));
 }
 
-/* Best effort: the packet is lost if the socket is full, i.e. the daemon has read nothing for over a minute of talk. */
+/* Best effort: a full socket or a short write can lose packet data, including PKT_FIN. */
 static void send_raw(const void *buf, int len) {
     pthread_mutex_lock(&mtx_sock);
     if (data_fd>=0) (void)write(data_fd,buf,len);
@@ -664,10 +664,15 @@ static void *tx_thread(void *arg) {
                     tone_phase += tone_inc;
                     if (tone_phase >= 2.0*M_PI) tone_phase -= 2.0*M_PI;
                 }
+                usleep((useconds_t)c2_fms * 1000U);   /* the tone takes as long as the frame */
             } else {
                 int got=0;
                 while (got<c2_spf) {
-                    if (!ptt_active || !pcm_cap) break;   /* no microphone (test tone switched off): silence */
+                    if (!ptt_active) break;
+                    if (!pcm_cap) {                     /* no microphone (test tone switched off): silence */
+                        usleep((useconds_t)c2_fms * 1000U);   /* that takes as long as the frame */
+                        break;
+                    }
                     int r = alsa_read(pcm_cap,
                                       pcmbuf + f*c2_spf + got,
                                       c2_spf - got);
