@@ -21,7 +21,10 @@
  *     transmission has ended when the settings show, and nothing follows
  *     while they stay open;
  *   - the same, then `q`: the program ends by itself, and the packet that
- *     ends the transmission was its last one.
+ *     ends the transmission was its last one;
+ *   - the same listeners, a station received and played (tests/slow_sound.c,
+ *     argv[3], in place of the sound device), then `q`: the program ends by
+ *     itself, and the device was not closed under the playing.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -331,6 +334,13 @@ static size_t read_for(int fd, int ms, unsigned char last[16])
     }
 }
 
+/* The child has ended by itself with exit 0 (awaited here). WNOWAIT: stop_child() still finds it. */
+static int ended_well(struct child *c)
+{
+    siginfo_t end = { 0 };
+    return waitid(P_PID, (id_t)c->pid, &end, WEXITED | WNOWAIT) == 0 && end.si_code == CLD_EXITED && end.si_status == 0;
+}
+
 /* What stderr holds right now (non-blocking). */
 static void drain_err(struct child *c, char *buf, size_t size)
 {
@@ -359,8 +369,8 @@ static int copy_file(const char *from, const char *to)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s <loraham_voice_cli> <loraham_voice (GTK)>\n", argv[0]);
+    if (argc != 4) {
+        fprintf(stderr, "usage: %s <loraham_voice_cli> <loraham_voice (GTK)> <slow_sound.so>\n", argv[0]);
         return 2;
     }
     snprintf(g_dir, sizeof(g_dir), "/tmp/loraham-voice-bin.XXXXXX");
@@ -479,9 +489,7 @@ int main(int argc, char **argv)
                 int sent = talking && write(c.master, "q", 1) == 1;
                 expect("then q: the transmission ends before the program does",
                        sent && read_for(dfd, 20000, last) > 16 && memcmp(last, fin, 4) == 0);
-                siginfo_t end = { 0 };            /* WNOWAIT: stop_child() still finds the ended child */
-                expect("the program ends by itself, exit 0", sent && waitid(P_PID, (id_t)c.pid, &end, WEXITED | WNOWAIT) == 0 &&
-                                                             end.si_code == CLD_EXITED && end.si_status == 0);
+                expect("the program ends by itself, exit 0", sent && ended_well(&c));
             } else {
                 int opened = talking && write(c.master, "c", 1) == 1 && read_tty_until(&c, "Allgemein", 20000);
                 expect("then c: the settings open", opened);
@@ -495,6 +503,29 @@ int main(int argc, char **argv)
         close(ld);
         close(lc);
     }
+
+    /* Quit while a station is received: the sound device is not closed while it plays. */
+    ld = listen_at(dsock);
+    lc = listen_at(csock);
+    setenv("LD_PRELOAD", argv[3], 1);
+    started = start_on_pty(s1, &c) == 0;
+    unsetenv("LD_PRELOAD");
+    expect("started on a pty (a station received, then quit)", started);
+    if (started) {
+        unsigned char rx[32 + 7 + 32 * 8] = { 0xC0, 0xDE, 0xC2, 0x01 };   /* the opening packet (Codec2-3200), then */
+        memcpy(rx + 32, "\xC0\xDE\xC2\x02\0\0\x20", 7);                  /* a voice packet of 32 frames, 640 ms */
+        int dfd = read_tty_until(&c, "[SPACE=PTT]", 10000) ? accept(ld, NULL, NULL) : -1;
+        int heard = dfd >= 0 && write(dfd, rx, sizeof(rx)) == sizeof(rx) &&
+                    read_err_until(&c, "playing", err, sizeof(err), 10000);
+        expect("the received voice plays", heard);
+        expect("then q: the sound is not closed under it, exit 0",
+               heard && write(c.master, "q", 1) == 1 && ended_well(&c));
+        stop_child(&c);
+        if (dfd >= 0)
+            close(dfd);
+    }
+    close(ld);
+    close(lc);
 
     /* The GTK binary, with no display: a --gui that is a socket operand must not choose the GUI (which would
      * end in GTK's "cannot open display"); the run takes the CLI path and is ended at run_notty's bound. */

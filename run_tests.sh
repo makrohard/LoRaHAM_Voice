@@ -30,4 +30,5 @@ cc -std=gnu11 -Wall -DNO_GTK -o "$out/loraham_voice_cli" loraham_voice_v107.c "$
 # shellcheck disable=SC2046  # pkg-config prints several words on purpose
 cc -std=gnu11 -Wall -o "$out/loraham_voice" loraham_voice_v107.c $(pkg-config --cflags --libs gtk+-3.0) "${libs[@]}"
 cc -std=gnu11 -Wall -o "$out/test_voice_binary" tests/test_voice_binary.c -lutil
-"$out/test_voice_binary" "$out/loraham_voice_cli" "$out/loraham_voice"
+cc -std=gnu11 -Wall -shared -fPIC -o "$out/slow_sound.so" tests/slow_sound.c -ldl
+"$out/test_voice_binary" "$out/loraham_voice_cli" "$out/loraham_voice" "$out/slow_sound.so"

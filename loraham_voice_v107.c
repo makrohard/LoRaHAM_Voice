@@ -1815,16 +1815,9 @@ int main(int argc, char **argv) {
         cli_main();
     }
 
-    /* Aufräumen */
+    /* Nothing is closed or freed by hand: the receive thread may still use it, and the exit does it. */
     app_run=0; tx_stop_and_wait();
     config_save();
-    if (pcm_cap)  snd_pcm_close(pcm_cap);
-    if (pcm_play) snd_pcm_close(pcm_play);
-    if (c2_enc)    codec2_destroy(c2_enc);
-    if (c2_dec)    codec2_destroy(c2_dec);
-    if (c2_rx_dec) codec2_destroy(c2_rx_dec);
-    if (data_fd>=0) close(data_fd);
-    if (conf_fd>=0) close(conf_fd);
     return 0;
 }
 #endif /* LORAHAM_VOICE_NO_MAIN */
